@@ -1,0 +1,9 @@
+{
+  "vendor": "azure",
+  "prompt": "The quick brown fox jumps over the lazy dog.",
+  "chars": 44,
+  "latency_ms": 200,
+  "cost_usd": 0.000704,
+  "audio_path": "results\\tts_azure_a7b81acc.mp3",
+  "run_id": "a7b81acc"
+}

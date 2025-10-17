@@ -1,0 +1,32 @@
+paths:
+  results_dir: "shared/results"
+  asr_refs_csv: "tools/benchmark/data/asr/refs.csv"
+  asr_audio_dir: "tools/benchmark/data/asr/audio"
+  tts_prompts: "tools/benchmark/data/tts/tts-prompts.txt"
+
+audio:
+  sample_rate_hz: 16000
+  assume_streaming: false
+  max_chunk_ms: 100
+
+run:
+  free_mode: true
+  do_asr: true
+  do_tts: true
+
+vendors:
+  google:
+    enable_asr: true
+    enable_tts: true
+    asr_price_per_min_usd: 0.006
+    tts_price_per_million_chars_usd: 4.0
+  azure:
+    enable_asr: true
+    enable_tts: true
+    asr_price_per_min_usd: 0.016
+    tts_price_per_million_chars_usd: 15.0
+  deepgram:
+    enable_asr: true
+    enable_tts: false
+    asr_price_per_min_usd: 0.0043
+    tts_price_per_million_chars_usd: 0.0

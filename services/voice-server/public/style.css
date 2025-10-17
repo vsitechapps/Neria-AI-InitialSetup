@@ -1,0 +1,82 @@
+body {
+  background: #0b1020;
+  color: #e8ecf8;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue";
+  margin: 0;
+  padding: 40px;
+}
+
+.card {
+  max-width: 720px;
+  margin: 0 auto;
+  background: #121830;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-weight: 600;
+  font-size: 1.8em;
+}
+
+.subtitle {
+  color: #9ba3c2;
+  margin-bottom: 16px;
+}
+
+.log {
+  height: 360px;
+  overflow-y: auto;
+  background: #0e1428;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border: 1px solid #202a4d;
+}
+
+.log p {
+  margin: 6px 0;
+  line-height: 1.4;
+}
+
+.log p.user {
+  text-align: right;
+  color: #c0d3ff;
+}
+
+.log p.eva {
+  text-align: left;
+  color: #7affc0;
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+}
+
+input {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #263056;
+  background: #0e1428;
+  color: #e8ecf8;
+  font-size: 1em;
+}
+
+button {
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  background: #6b7cff;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+button:hover {
+  filter: brightness(1.1);
+}

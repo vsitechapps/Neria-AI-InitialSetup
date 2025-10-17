@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>VSI Voice Intake (Browser)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      margin: 0; padding: 24px; line-height: 1.45;
+      background: Canvas; color: CanvasText;
+    }
+    .app { max-width: 780px; margin: 0 auto; }
+    h1 { margin: 0 0 12px; font-size: 1.6rem; }
+    .card {
+      border: 1px solid color-mix(in oklab, CanvasText 20%, transparent);
+      border-radius: 14px; padding: 16px; margin: 12px 0; background: Canvas;
+    }
+    .grid { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; }
+    input[type="text"] {
+      padding: 12px; border-radius: 10px;
+      border: 1px solid color-mix(in oklab, CanvasText 25%, transparent);
+      width: 100%;
+    }
+    button {
+      padding: 10px 14px; border-radius: 10px; border: none; cursor: pointer;
+      background: color-mix(in oklab, #2563eb 92%, Canvas 8%); color: #fff;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    button.ghost {
+      background: transparent;
+      color: color-mix(in oklab, CanvasText 80%, Canvas 20%);
+      border: 1px solid color-mix(in oklab, CanvasText 25%, transparent);
+    }
+    button.danger { background: #dc2626; }
+    .pill { font-size: .9rem; padding: 2px 8px; border-radius: 999px; border: 1px solid #aaa; }
+    .muted { opacity: .8; }
+    .log { max-height: 440px; overflow: auto; padding: 4px 6px; }
+    .line { margin: 6px 0; }
+    .user .who { color: #16a34a; font-weight: 600; }
+    .bot .who  { color: #2563eb; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>VSI Voice Intake (Browser)</h1>
+    <p><a href="/downloads">Download MP3 Files</a></p>
+
+    <div class="card">
+      <div id="hint" class="muted">Say “hi” or “hello” to start the conversation.</div>
+      <div class="grid" style="margin-top:12px">
+        <input id="text" type="text" placeholder="Speak or type, then press Enter…" autocomplete="off" />
+        <button id="mic"><span aria-hidden="true">🎤</span><span id="micLabel">Start</span></button>
+        <button id="send">Send</button>
+        <button id="reset" class="ghost">Reset</button>
+      </div>
+      <div style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <span id="asrStatus" class="pill muted">Mic: idle</span>
+        <label><input type="checkbox" id="ttsToggle" checked /> Read replies aloud</label>
+        <label><input type="checkbox" id="ttsPremiumToggle" checked /> Premium voice (recommended)</label>
+        <span id="supportWarn" class="muted"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong>Conversation</strong>
+      <div id="log" class="log" aria-live="polite" aria-relevant="additions"></div>
+    </div>
+  </div>
+
+  <script>
+    // --------- Setup ---------
+    const sessionId = crypto.randomUUID();
+    const elLog   = document.getElementById('log');
+    const elText  = document.getElementById('text');
+    const btnSend = document.getElementById('send');
+    const btnReset= document.getElementById('reset');
+    const btnMic  = document.getElementById('mic');
+    const micLabel= document.getElementById('micLabel');
+    const asrStatus = document.getElementById('asrStatus');
+    const supportWarn = document.getElementById('supportWarn');
+    const ttsToggle = document.getElementById('ttsToggle');
+    const ttsPremiumToggle = document.getElementById('ttsPremiumToggle');
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null, listening = false;
+
+    // --------- UI helpers ---------
+    function addLine(role, text) {
+      const wrap = document.createElement('div');
+      wrap.className = `line ${role}`;
+      const who = document.createElement('span');
+      who.className = 'who';
+      who.textContent = role === 'user' ? 'You: ' : 'Neria: ';
+      const msg = document.createElement('span');
+      msg.textContent = text;
+      wrap.appendChild(who); wrap.appendChild(msg);
+      elLog.appendChild(wrap);
+      elLog.scrollTop = elLog.scrollHeight;
+    }
+
+    function setASRStatus(text) { asrStatus.textContent = text; }
+
+    // ====== BROWSER TTS (fallback) — calm and clean ======
+    let cachedVoice = null, ttsLock = false, ttsQueue = [];
+
+    function pickUSFemaleVoice() {
+      const voices = speechSynthesis.getVoices() || [];
+      const preferred = [
+        'Samantha','Google US English',
+        'Microsoft Aria Online (Natural) - English (United States)',
+        'Microsoft Jenny Online (Natural) - English (United States)',
+        'Microsoft Zira Desktop - English (United States)'
+      ];
+      for (const n of preferred) {
+        const v = voices.find(v => v.name === n);
+        if (v) return v;
+      }
+      const usVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('en-us'));
+      return usVoices.find(v => /(female|aria|samantha|jenny|zira)/i.test(v.name)) || usVoices[0] || voices[0] || null;
+    }
+    function ensureVoiceReady(cb) {
+      if (!('speechSynthesis' in window)) return;
+      const go = () => { if (!cachedVoice) cachedVoice = pickUSFemaleVoice(); cb(); };
+      if (speechSynthesis.getVoices().length === 0) {
+        speechSynthesis.onvoiceschanged = go;
+        speechSynthesis.getVoices();
+      } else go();
+    }
+
+    // --- Precise sanitizer: only expand inside emails/URLs/domains ---
+    function ttsSanitize(text) {
+      let t = String(text || '');
+
+      // 1) Emails: expand only inside the email match
+      const emailRe = /\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi;
+      t = t.replace(emailRe, (m) => {
+        return m
+          .replace('@', ' at ')
+          .replace(/\./g, ' dot ')
+          .replace(/_/g, ' underscore ')
+          .replace(/\+/g, ' plus ');
+      });
+
+      // 2) URLs/domains: expand inside the domain/URL only; keep trailing punctuation normal
+      const urlLikeRe = /\b(?:https?:\/\/[^\s]+|www\.[^\s]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?)\b/gi;
+      t = t.replace(urlLikeRe, (m) => {
+        const match = /^(.*?)([.,!?;:])?$/.exec(m);
+        let core = match?.[1] || m;
+        const trail = match?.[2] || '';
+        core = core
+          .replace(/\./g, ' dot ')
+          .replace(/[\/\\]/g, ' slash ')
+          .replace(/_/g, ' underscore ')
+          .replace(/\+/g, ' plus ');
+        return (core.replace(/\s+/g, ' ').trim() + (trail ? ' ' + trail : '')).trim();
+      });
+
+      // 3) Safe symbol expansions outside of email/URL (do NOT touch periods)
+      t = t.replace(/&/g, ' and ')
+           .replace(/\s+/g, ' ')
+           .trim();
+
+      return t;
+    }
+
+    // Split only by sentences; leave normal periods intact (no “dot”)
+    function chunkText(text) {
+      const s0 = String(text || '').replace(/\s+/g,' ').trim();
+      if (!s0) return [];
+      // Sanitize per sentence so we never expand a whole paragraph because of one email
+      const sentences = s0.split(/(?<=[.!?])\s+(?=[A-Z0-9"']|$)/g).map(x=>x.trim()).filter(Boolean);
+      const parts = sentences.map(ttsSanitize);
+
+      // Merge very short sentences to avoid staccato
+      const merged = [];
+      for (let i = 0; i < parts.length; i++) {
+        const cur = parts[i];
+        const next = parts[i+1];
+        if (cur.length < 25 && next && (cur + ' ' + next).length < 160) {
+          merged.push((cur + ' ' + next).replace(/\s+/g,' '));
+          i++;
+        } else {
+          merged.push(cur);
+        }
+      }
+      return merged;
+    }
+
+    function speakBrowser(text) {
+      if (!ttsToggle.checked || !('speechSynthesis' in window)) return;
+      if (ttsLock) return ttsQueue.push(text);
+      ensureVoiceReady(() => {
+        const parts = chunkText(text);
+        if (!parts.length) return;
+        ttsLock = true;
+        speechSynthesis.cancel();
+        const speakNext = i => {
+          if (i>=parts.length){ ttsLock=false; if (ttsQueue.length) speak( ttsQueue.shift() ); return; }
+          const phrase = parts[i];
+          const u = new SpeechSynthesisUtterance(phrase);
+          if (cachedVoice){ u.voice = cachedVoice; u.lang = cachedVoice.lang || 'en-US'; } else { u.lang='en-US'; }
+          u.rate = 0.95;  // calm pace (no racing)
+          u.pitch = 1.0;  // neutral (less robotic)
+          u.volume = 1.0;
+          u.onend = () => setTimeout(() => speakNext(i+1), 450); // ~0.45s pause between sentences
+          u.onerror = () => setTimeout(() => speakNext(i+1), 150);
+          speechSynthesis.speak(u);
+        };
+        speakNext(0);
+      });
+    }
+
+    // ====== PREMIUM TTS (via server proxy) ======
+    // Fetch human audio from /api/tts and play it; fallback to browser TTS on error.
+    let audioLock = false;
+    async function speakPremium(text) {
+      if (!ttsToggle.checked) return;
+      try {
+        const r = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        if (!r.ok) throw new Error('TTS request failed');
+        const blob = await r.blob(); // audio/mpeg
+        const url = URL.createObjectURL(blob);
+        await playAudio(url);
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        speakBrowser(text);
+      }
+    }
+
+    function playAudio(url) {
+      return new Promise(resolve => {
+        const tryPlay = () => {
+          if (audioLock) return setTimeout(tryPlay, 80);
+          audioLock = true;
+          const audio = new Audio(url);
+          audio.onended = () => { audioLock = false; resolve(); };
+          audio.onerror = () => { audioLock = false; resolve(); };
+          audio.play().catch(() => { audioLock = false; resolve(); });
+        };
+        tryPlay();
+      });
+    }
+
+    // Unified speak
+    function speak(text){
+      if (!ttsToggle.checked) return;
+      if (ttsPremiumToggle.checked) speakPremium(text);
+      else speakBrowser(text);
+    }
+
+    // --------- Network calls ---------
+    async function init() {
+      const r = await fetch('/api/greeting');
+      const j = await r.json();
+      document.getElementById('hint').textContent = j.hint || 'Say “hi” or “hello” to start the conversation.';
+
+      if (!SpeechRecognition) {
+        supportWarn.textContent = "Note: your browser lacks in-browser speech recognition. Use Chrome/Edge on desktop or type your responses.";
+      } else if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+        supportWarn.textContent = "For microphone access, use HTTPS or localhost.";
+      }
+      if (!('speechSynthesis' in window)) {
+        supportWarn.textContent += (supportWarn.textContent ? ' ' : '') + "Speech output fallback isn’t supported in this browser.";
+      }
+      elText.focus();
+    }
+
+    async function send(text) {
+      const payload = text ?? elText.value.trim();
+      if (!payload) return;
+      elText.value = '';
+      addLine('user', payload);
+
+      try {
+        const r = await fetch('/api/voice-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: payload, sessionId })
+        });
+        const j = await r.json();
+        const reply = j.reply || '(no reply)';
+        addLine('bot', reply);
+        speak(reply);
+      } catch {
+        addLine('bot', 'Sorry, something went wrong.');
+      }
+    }
+
+    async function resetSession() {
+      try {
+        await fetch('/api/reset-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ sessionId })
+        });
+        addLine('bot', 'Session reset. Say “hi” or “hello” to begin.');
+        speak('Session reset. Say hi or hello to begin.');
+      } catch {
+        addLine('bot', 'Could not reset the session.');
+      }
+    }
+
+    // --------- ASR (mic) wiring ---------
+    function startListening() {
+      if (!SpeechRecognition || listening) return;
+      rec = new SpeechRecognition();
+      rec.lang = 'en-US';
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.onstart = () => {
+        listening = true;
+        micLabel.textContent = 'Stop';
+        btnMic.classList.add('danger');
+        setASRStatus('Mic: listening…');
+      };
+      rec.onerror = e => setASRStatus(`Mic error: ${e.error}`);
+      rec.onresult = e => {
+        let finalText = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const result = e.results[i];
+          if (result.isFinal) finalText += result[0].transcript;
+        }
+        if (finalText.trim()) send(finalText.trim());
+      };
+      rec.onend = () => {
+        listening = false;
+        micLabel.textContent = 'Start';
+        btnMic.classList.remove('danger');
+        setASRStatus('Mic: idle');
+      };
+      try { rec.start(); } catch {}
+    }
+    function stopListening() { if (rec && listening) { try { rec.stop(); } catch {} } }
+
+    // --------- Events ---------
+    btnSend.addEventListener('click', () => send());
+    btnReset.addEventListener('click', resetSession);
+    elText.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+    btnMic.addEventListener('click', () => {
+      if (!SpeechRecognition) {
+        supportWarn.textContent = "Speech recognition not supported in this browser.";
+        return;
+      }
+      listening ? stopListening() : startListening();
+    });
+
+    init();
+  </script>
+</body>
+</html>

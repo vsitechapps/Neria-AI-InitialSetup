@@ -1,0 +1,9 @@
+{
+  "vendor": "google",
+  "prompt": "This is another example prompt for TTS evaluation.",
+  "chars": 50,
+  "latency_ms": 200,
+  "cost_usd": 0.0008,
+  "audio_path": "results\\tts_google_2dd11226.mp3",
+  "run_id": "2dd11226"
+}

@@ -1,0 +1,7 @@
+vendor,prompt,chars,latency_ms,cost_usd,audio_path,run_id
+google,"Hello world, this is a sample prompt for text-to-speech testing.",64,200,0.001024,results\tts_google_ef588dd0.mp3,ef588dd0
+azure,"Hello world, this is a sample prompt for text-to-speech testing.",64,200,0.001024,results\tts_azure_25536895.mp3,25536895
+google,The quick brown fox jumps over the lazy dog.,44,200,0.000704,results\tts_google_61d0f7cd.mp3,61d0f7cd
+azure,The quick brown fox jumps over the lazy dog.,44,200,0.000704,results\tts_azure_a7b81acc.mp3,a7b81acc
+google,This is another example prompt for TTS evaluation.,50,200,0.0008,results\tts_google_2dd11226.mp3,2dd11226
+azure,This is another example prompt for TTS evaluation.,50,200,0.0008,results\tts_azure_29a40325.mp3,29a40325

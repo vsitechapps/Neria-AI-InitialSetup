@@ -1,0 +1,9 @@
+{
+  "vendor": "azure",
+  "prompt": "Hello, this is a test prompt for text-to-speech.",
+  "chars": 48,
+  "latency_ms": 200,
+  "cost_usd": 0.00072,
+  "audio_path": "shared/results\\tts_azure_9f469249.mp3",
+  "run_id": "9f469249"
+}

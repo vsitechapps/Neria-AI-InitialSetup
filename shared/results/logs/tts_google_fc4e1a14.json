@@ -1,0 +1,9 @@
+{
+  "vendor": "google",
+  "prompt": "Thank you for your attention.",
+  "chars": 29,
+  "latency_ms": 200,
+  "cost_usd": 0.000116,
+  "audio_path": "shared/results\\tts_google_fc4e1a14.mp3",
+  "run_id": "fc4e1a14"
+}

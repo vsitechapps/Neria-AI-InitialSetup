@@ -1,0 +1,4 @@
+Hello, this is a test prompt for text-to-speech.
+How are you today?
+The weather is nice outside.
+Thank you for your attention.

@@ -1,0 +1,9 @@
+{
+  "vendor": "azure",
+  "prompt": "This is another example prompt for TTS evaluation.",
+  "chars": 50,
+  "latency_ms": 200,
+  "cost_usd": 0.0008,
+  "audio_path": "results\\tts_azure_29a40325.mp3",
+  "run_id": "29a40325"
+}

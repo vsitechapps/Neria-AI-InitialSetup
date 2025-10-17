@@ -1,0 +1,16 @@
+{
+  "name": "neria-voice-server",
+  "version": "1.0.0",
+  "description": "Neria.ai Twilio voice intake (Node/Express + <Gather> speech)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "tunnel": "ngrok http 3978"
+  },
+  "dependencies": {
+    "body-parser": "^1.20.3",
+    "express": "^4.19.2",
+    "twilio": "^4.23.0"
+  }
+}

@@ -1,0 +1,15 @@
+google-cloud-speech>=2.26.0
+google-cloud-texttospeech>=2.16.4
+azure-cognitiveservices-speech>=1.38.0
+deepgram-sdk>=3.2.7
+jiwer>=3.0.4
+pydub>=0.25.1
+audioop-lts>=0.2.0
+soundfile>=0.12.1
+pandas>=2.2.2
+pyyaml>=6.0.2
+tqdm>=4.66.4
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+twilio==9.3.4
+httpx==0.24.1

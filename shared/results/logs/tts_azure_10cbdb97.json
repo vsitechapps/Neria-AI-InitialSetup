@@ -1,0 +1,9 @@
+{
+  "vendor": "azure",
+  "prompt": "Thank you for your attention.",
+  "chars": 29,
+  "latency_ms": 200,
+  "cost_usd": 0.000435,
+  "audio_path": "shared/results\\tts_azure_10cbdb97.mp3",
+  "run_id": "10cbdb97"
+}

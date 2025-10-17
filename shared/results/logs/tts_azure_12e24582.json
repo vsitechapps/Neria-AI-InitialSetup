@@ -1,0 +1,9 @@
+{
+  "vendor": "azure",
+  "prompt": "The weather is nice outside.",
+  "chars": 28,
+  "latency_ms": 200,
+  "cost_usd": 0.00042,
+  "audio_path": "shared/results\\tts_azure_12e24582.mp3",
+  "run_id": "12e24582"
+}

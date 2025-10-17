@@ -1,0 +1,9 @@
+{
+  "vendor": "google",
+  "prompt": "How are you today?",
+  "chars": 18,
+  "latency_ms": 200,
+  "cost_usd": 7.2e-05,
+  "audio_path": "shared/results\\tts_google_691d1811.mp3",
+  "run_id": "691d1811"
+}

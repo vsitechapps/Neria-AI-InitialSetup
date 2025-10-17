@@ -1,0 +1,9 @@
+{
+  "vendor": "azure",
+  "prompt": "How are you today?",
+  "chars": 18,
+  "latency_ms": 200,
+  "cost_usd": 0.00027,
+  "audio_path": "shared/results\\tts_azure_8df653ea.mp3",
+  "run_id": "8df653ea"
+}
