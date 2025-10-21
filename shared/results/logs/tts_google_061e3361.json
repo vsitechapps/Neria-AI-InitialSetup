@@ -1,0 +1,9 @@
+{
+  "vendor": "google",
+  "prompt": "Hello, this is a test prompt for text-to-speech.",
+  "chars": 48,
+  "latency_ms": 200,
+  "cost_usd": 0.000192,
+  "audio_path": "shared/results\\tts_google_061e3361.mp3",
+  "run_id": "061e3361"
+}

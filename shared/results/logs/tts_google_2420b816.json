@@ -1,0 +1,9 @@
+{
+  "vendor": "google",
+  "prompt": "The weather is nice outside.",
+  "chars": 28,
+  "latency_ms": 200,
+  "cost_usd": 0.000112,
+  "audio_path": "shared/results\\tts_google_2420b816.mp3",
+  "run_id": "2420b816"
+}

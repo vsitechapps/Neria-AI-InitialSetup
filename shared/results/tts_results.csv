@@ -1,5 +1,5 @@
 vendor,prompt,chars,latency_ms,cost_usd,audio_path,run_id
-google,"Hello, this is a test prompt for text-to-speech.",48,200,0.000192,shared/results\tts_google_061e3361.mp3,061e3361
-google,How are you today?,18,200,7.2e-05,shared/results\tts_google_710f6a9f.mp3,710f6a9f
-google,The weather is nice outside.,28,200,0.000112,shared/results\tts_google_7e4887e1.mp3,7e4887e1
-google,Thank you for your attention.,29,200,0.000116,shared/results\tts_google_7ecd395c.mp3,7ecd395c
+google,"Hello, this is a test prompt for text-to-speech.",48,200,0.000192,shared/results\tts_google_a95617d4.mp3,a95617d4
+google,How are you today?,18,200,7.2e-05,shared/results\tts_google_7d299b8a.mp3,7d299b8a
+google,The weather is nice outside.,28,200,0.000112,shared/results\tts_google_2420b816.mp3,2420b816
+google,Thank you for your attention.,29,200,0.000116,shared/results\tts_google_7c7d02b4.mp3,7c7d02b4
