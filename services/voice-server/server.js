@@ -3,11 +3,43 @@ const bodyParser = require("body-parser");
 const path = require("path");
 const fs = require("fs").promises;
 const { twiml: TwiML } = require("twilio");
+const WebSocket = require("ws");
 
 const app = express();
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(express.static(path.join(__dirname, "public"))); // serves voice.html
+
+// WebSocket server for real-time ASR/TTS
+const wss = new WebSocket.Server({ noServer: true });
+wss.on('connection', (ws) => {
+  console.log('WebSocket client connected');
+  ws.on('message', (message) => {
+    // Handle real-time audio data from browser
+    // Forward to FastAPI server for processing
+    // This is a placeholder for integration
+  });
+  ws.on('close', () => console.log('WebSocket client disconnected'));
+});
+
+// ---------- TTS endpoint (proxy to FastAPI) ----------
+app.post('/api/tts', async (req, res) => {
+  const { text } = req.body || {};
+  if (!text) return res.status(400).json({ error: 'Missing text' });
+
+  try {
+    // Proxy to FastAPI TTS endpoint
+    const fastApiUrl = process.env.FASTAPI_URL || 'http://localhost:8000';
+    const response = await fetch(`${fastApiUrl}/tts?text=${encodeURIComponent(text)}`);
+    if (!response.ok) throw new Error('TTS request failed');
+    const audioBuffer = await response.arrayBuffer();
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.send(Buffer.from(audioBuffer));
+  } catch (error) {
+    console.error('TTS proxy error:', error);
+    res.status(500).json({ error: 'TTS failed' });
+  }
+});
 
 // ---------- Browser API ----------
 app.use('/api', (req, res, next) => {
@@ -370,8 +402,14 @@ app.get('/download/:filename', async (req, res) => {
 // Health endpoint
 app.get("/ping", (_req, res) => res.json({ ok: true }));
 
+// Upgrade HTTP to WebSocket
 const PORT = process.env.PORT || 3978;
-app.listen(PORT, () => {
+app.server = app.listen(PORT, () => {
   console.log(`✅ Server running at http://localhost:${PORT}`);
   console.log(`💬 Open browser demo: http://localhost:${PORT}/voice.html`);
+});
+app.server.on('upgrade', (request, socket, head) => {
+  wss.handleUpgrade(request, socket, head, (ws) => {
+    wss.emit('connection', ws, request);
+  });
 });

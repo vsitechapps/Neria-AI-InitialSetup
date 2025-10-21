@@ -307,19 +307,11 @@ def run_asr():
                 vendor_adapters.append(GoogleASR())
             except Exception as e:
                 print(f"[ASR] Skipping Google ASR: {e}")
-        if CFG["vendors"]["azure"]["enable_asr"]:
-            try:
-                vendor_adapters.append(AzureASR())
-            except Exception as e:
-                print(f"[ASR] Skipping Azure ASR: {e}")
-        if CFG["vendors"]["deepgram"]["enable_asr"]:
-            try:
-                vendor_adapters.append(DeepgramASR())
-            except Exception as e:
-                print(f"[ASR] Skipping Deepgram ASR: {e}")
 
     files = [os.path.join(audio_dir, f) for f in sorted(os.listdir(audio_dir)) if f.lower().endswith(".wav")]
     ref_map = {row["file"]: row["reference_text"] for _, row in refs.iterrows()}
+
+    latency_samples = []  # Collect for p95 across all runs
 
     for wav in tqdm(files, desc="ASR files"):
         base = os.path.basename(wav)
@@ -338,6 +330,10 @@ def run_asr():
                 first_ms = res["first_token_ms"]
                 final_ms = res["final_ms"]
                 rtf = res["rtf"]
+
+                # Collect latency for p95
+                if final_ms:
+                    latency_samples.append(final_ms)
 
                 accuracy_wer = wer(reference.lower(), hyp.lower()) if reference else None
                 # Cost (config-driven)
@@ -360,10 +356,18 @@ def run_asr():
             except Exception as e:
                 rows.append({"vendor": adapter.name, "file": base, "error": str(e)})
 
+    # Compute p95 latency
+    p95_latency = np.percentile(latency_samples, 95) if latency_samples else None
+    print(f"[ASR] p95 latency: {p95_latency} ms")
+
     df = pd.DataFrame(rows)
     out_csv = os.path.join(RESULTS_DIR, "asr_results.csv")
     df.to_csv(out_csv, index=False)
     print(f"[ASR] wrote {out_csv}")
+
+    # Save p95 data
+    p95_data = {"p95_latency_ms": p95_latency, "timestamp": time.time()}
+    save_json(p95_data, "asr_p95_latency")
 
 def run_tts():
     rows = []

@@ -1,10 +1,11 @@
-import os, json, time, base64, audioop, threading, queue
-from typing import Optional
+import os, json, time, base64, audioop, threading, queue, asyncio
+from typing import Optional, List
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, Response
 from fastapi.responses import StreamingResponse, PlainTextResponse
 from google.cloud import speech
 from google.cloud import texttospeech as gtts
 from twilio.rest import Client as TwilioClient
+import numpy as np  # for p95 calculation
 
 # ------------ Config ------------
 APP = FastAPI()
@@ -23,7 +24,7 @@ twilio_client = TwilioClient(TWILIO_SID, TWILIO_TOKEN) if (TWILIO_SID and TWILIO
 def utc_ms() -> float:
     return time.time() * 1000.0
 
-# ------------ Google Streaming Recognizer ------------
+# ------------ Google Streaming Recognizer with Latency Tracking ------------
 class GoogleStreamer:
     def __init__(self, sample_rate=SAMPLE_RATE, language="en-US"):
         self.sample_rate = sample_rate
@@ -34,6 +35,7 @@ class GoogleStreamer:
         self.first_token_ms = None
         self.final_ms = None
         self._final_texts = []
+        self.latencies: List[float] = []  # Collect latency samples for p95
 
     def _requests(self):
         from google.cloud import speech
@@ -54,7 +56,9 @@ class GoogleStreamer:
             sample_rate_hertz=self.sample_rate,
             language_code=self.language,
             enable_automatic_punctuation=True,
-            model="phone_call",
+            model="phone_call",  # Tuned for domain accuracy (telephony)
+            # Add custom vocabulary if needed for domain tuning
+            # speech_contexts=[speech.SpeechContext(phrases=["appointment", "email", "phone"])]
         )
         scfg = speech.StreamingRecognitionConfig(config=cfg, interim_results=True)
 
@@ -72,6 +76,8 @@ class GoogleStreamer:
                     if res.is_final:
                         self._final_texts.append(alt.transcript.strip())
                         self.final_ms = utc_ms() - self.t0
+                        # Track latency for p95
+                        self.latencies.append(self.final_ms)
                         print(f"[FINAL] {alt.transcript.strip()}")
                     else:
                         print(f"[INT] {alt.transcript.strip()}")
@@ -92,6 +98,11 @@ class GoogleStreamer:
 
     def final_text(self) -> str:
         return " ".join(self._final_texts).strip()
+
+    def p95_latency(self) -> Optional[float]:
+        if self.latencies:
+            return np.percentile(self.latencies, 95)
+        return None
 
 # ------------ Twilio Voice Webhook -> start Media Stream ------------
 @APP.post("/voice")
@@ -119,13 +130,43 @@ def tts(text: str = "Thanks for calling. We received your request."):
 
     return StreamingResponse(stream(), media_type="audio/mpeg")
 
-# ------------ Media Stream (WebSocket) ------------
+# ------------ Bidirectional TTS Streaming and Orchestration ------------
+class TTSStreamer:
+    def __init__(self):
+        self.q = asyncio.Queue()
+        self.audio_chunks: List[bytes] = []
+        self.done = False
+
+    async def synthesize_and_stream(self, text: str):
+        # Synthesize TTS in chunks for streaming
+        synth_input = gtts.SynthesisInput(text=text)
+        voice = gtts.VoiceSelectionParams(language_code="en-US", name="en-US-Wavenet-D")
+        audio_cfg = gtts.AudioConfig(audio_encoding=gtts.AudioEncoding.LINEAR16, sample_rate_hertz=SAMPLE_RATE)
+        resp = gclient_tts.synthesize_speech(input=synth_input, voice=voice, audio_config=audio_cfg)
+        audio_data = resp.audio_content
+        # Chunk audio for streaming (e.g., 20ms chunks)
+        chunk_size = int(SAMPLE_RATE * 0.02 * 2)  # 20ms at 8kHz, 16-bit
+        for i in range(0, len(audio_data), chunk_size):
+            chunk = audio_data[i:i+chunk_size]
+            self.audio_chunks.append(chunk)
+            await self.q.put(chunk)
+        self.done = True
+
+    async def get_chunk(self):
+        try:
+            return await asyncio.wait_for(self.q.get(), timeout=0.1)
+        except asyncio.TimeoutError:
+            return None
+
+# ------------ Media Stream (WebSocket) with Bidirectional Streaming ------------
 @APP.websocket("/media")
 async def media(ws: WebSocket):
     await ws.accept()
     gstream: Optional[GoogleStreamer] = None
+    tts_stream: Optional[TTSStreamer] = None
     stream_sid = None
     call_sid = None
+    tts_task = None
 
     try:
         while True:
@@ -139,11 +180,36 @@ async def media(ws: WebSocket):
                 print(f"[start] streamSid={stream_sid} callSid={call_sid}")
                 gstream = GoogleStreamer()
                 gstream.start()
+                tts_stream = TTSStreamer()
 
             elif event == "media" and gstream:
                 mulaw_audio = base64.b64decode(data["media"]["payload"])
                 pcm16 = audioop.ulaw2lin(mulaw_audio, 2)  # μ-law -> 16-bit PCM
                 gstream.write_pcm16(pcm16)
+
+                # Check for final text and start bidirectional TTS
+                final_txt = gstream.final_text()
+                if final_txt and not tts_task:
+                    # Simple response logic
+                    if "appointment" in final_txt.lower():
+                        speak_text = "Got it. I can help with appointments. I have sent you a link by text."
+                    else:
+                        speak_text = "Thanks for calling. We received your request and will follow up shortly."
+
+                    # Start TTS streaming
+                    tts_task = asyncio.create_task(tts_stream.synthesize_and_stream(speak_text))
+
+                # Stream TTS audio back if available
+                if tts_stream:
+                    chunk = await tts_stream.get_chunk()
+                    if chunk:
+                        # Convert to μ-law for Twilio
+                        mulaw_chunk = audioop.lin2ulaw(chunk, 2)
+                        await ws.send_text(json.dumps({
+                            "event": "media",
+                            "streamSid": stream_sid,
+                            "media": {"payload": base64.b64encode(mulaw_chunk).decode()}
+                        }))
 
             elif event == "stop":
                 print(f"[stop] streamSid={stream_sid}")
@@ -155,26 +221,19 @@ async def media(ws: WebSocket):
         if gstream:
             gstream.stop()
             final_txt = gstream.final_text()
-            print(f"[summary] first_token_ms={gstream.first_token_ms} final_ms={gstream.final_ms} text='{final_txt}'")
+            p95_lat = gstream.p95_latency()
+            print(f"[summary] first_token_ms={gstream.first_token_ms} final_ms={gstream.final_ms} p95_latency={p95_lat} text='{final_txt}'")
 
-            # ---- Simple intent and speak-back using Google TTS via Twilio <Play> ----
-            # This ends the media stream and plays an MP3 synthesized by /tts
-            if twilio_client and call_sid:
-                # Basic demo logic: if user says "appointment", reply accordingly; else generic reply
-                if "appointment" in final_txt.lower():
-                    speak_text = "Got it. I can help with appointments. I have sent you a link by text."
-                else:
-                    speak_text = "Thanks for calling. We received your request and will follow up shortly."
+            # Save latency data for tracking
+            latency_data = {
+                "call_sid": call_sid,
+                "p95_latency_ms": p95_lat,
+                "final_ms": gstream.final_ms,
+                "text": final_txt,
+                "timestamp": time.time()
+            }
+            with open("shared/results/latency_tracking.jsonl", "a") as f:
+                f.write(json.dumps(latency_data) + "\n")
 
-                # Build TwiML that plays Google TTS from our /tts endpoint
-                play_url = f"{APP_BASE_URL}/tts?text={os.path.basename(os.path.normpath('')).join([]) or ''}{speak_text}"
-                # Properly URL-encode the text
-                import urllib.parse
-                play_url = f"{APP_BASE_URL}/tts?text={urllib.parse.quote_plus(speak_text)}"
-
-                twiml = f"""<Response><Play>{play_url}</Play></Response>"""
-                try:
-                    twilio_client.calls(call_sid).update(twiml=twiml)
-                    print("[twilio] call updated to Play Google TTS audio")
-                except Exception as e:
-                    print("[twilio] update failed:", e)
+        if tts_task:
+            tts_task.cancel()

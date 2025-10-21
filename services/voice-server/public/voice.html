@@ -255,6 +255,21 @@
       else speakBrowser(text);
     }
 
+    // WebSocket for real-time ASR/TTS
+    let ws = null;
+    function connectWebSocket() {
+      ws = new WebSocket('ws://localhost:3978');
+      ws.onopen = () => console.log('WebSocket connected');
+      ws.onmessage = (event) => {
+        // Handle incoming audio chunks or ASR results
+        console.log('WebSocket message:', event.data);
+      };
+      ws.onclose = () => console.log('WebSocket disconnected');
+      ws.onerror = (error) => console.error('WebSocket error:', error);
+    }
+    // Connect on page load
+    connectWebSocket();
+
     // --------- Network calls ---------
     async function init() {
       const r = await fetch('/api/greeting');

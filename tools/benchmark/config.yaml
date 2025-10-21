@@ -21,12 +21,19 @@ vendors:
     asr_price_per_min_usd: 0.006
     tts_price_per_million_chars_usd: 4.0
   azure:
-    enable_asr: true
-    enable_tts: true
+    enable_asr: false  # Disabled for now, focus on Google
+    enable_tts: false
     asr_price_per_min_usd: 0.016
     tts_price_per_million_chars_usd: 15.0
   deepgram:
-    enable_asr: true
+    enable_asr: false  # Disabled for now
     enable_tts: false
     asr_price_per_min_usd: 0.0043
     tts_price_per_million_chars_usd: 0.0
+
+# Domain tuning for speech models
+speech_tuning:
+  model: "phone_call"  # Optimized for telephony
+  custom_vocab: ["appointment", "email", "phone", "marketing", "cloud integration"]
+  language: "en-US"
+  concurrency_limit: 5  # Max concurrent streams for orchestration
