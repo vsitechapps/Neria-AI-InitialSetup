@@ -102,5 +102,20 @@
     "phone": "what phone number should we use",
     "notes": "you can say skip to leave it BL",
     "createdAt": "2025-10-17T16:26:02.501Z"
+  },
+  {
+    "source": "browser",
+    "sessionId": "test123",
+    "name": "John Smith",
+    "email": "john@example.com",
+    "services": "cloud integration",
+    "appointmentDay": "Friday",
+    "appointmentDate": "17th October",
+    "appointmentTimeWindow": "2 to 3 pm",
+    "timezone": "Eastern Time",
+    "contactPreference": "email please",
+    "phone": "skip",
+    "notes": "",
+    "createdAt": "2025-10-22T17:57:44.297Z"
   }
 ]
